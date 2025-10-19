@@ -101,18 +101,20 @@ export function FileExplorer() {
     const target = item.node;
 
     if (target.type === 'folder') {
-      setExpanded((prev) => {
-        if (prev.has(target.path)) {
-          prev.delete(target.path);
+      setExpanded((prev: Set<string>): Set<string> => {
+        const newExpanded: Set<string> = new Set(prev);
+
+        if (newExpanded.has(target.path)) {
+          newExpanded.delete(target.path);
         } else {
-          prev.add(target.path);
+          newExpanded.add(target.path);
         }
-        return prev;
+
+        return newExpanded;
       });
     }
 
     setSelectedPath(target.path);
-    setTree((prev) => (prev ? { ...prev } : prev));
   };
 
   return (
