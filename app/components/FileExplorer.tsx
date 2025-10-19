@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyboardEvent, MutableRefObject, useEffect, useRef, useState } from 'react';
+import { KeyboardEvent, MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounce } from '../hooks/useDebounce';
 import { FolderNode, TreeNode } from '../../types/fileTree';
 
@@ -29,6 +29,22 @@ export function FileExplorer() {
   // This is to tell apart between click and type-ahead when the `selectPath` changes.
   const [justClicked, setJustClicked] = useState<boolean>(false);
   const selectedNodeRef: MutableRefObject<HTMLButtonElement | null> = useRef<HTMLButtonElement | null>(null);
+  const visibleNodes: VisibleNode[] = useMemo((): VisibleNode[] => tree ? flattenTree(tree, expanded) : [], [tree, expanded]);
+  // The `key` is the path of a folder. Files are eliminated.
+  // The `value` is the number of children under the folder.
+  const folderStatsMap: Map<string, number> = useMemo(
+    (): Map<string, number> => visibleNodes.reduce((map: Map<string, number>, visibleNode: VisibleNode): Map<string, number> => {
+      const treeNode: TreeNode = visibleNode.node;
+
+      if (treeNode.type === 'folder') {
+        map.set(treeNode.path, treeNode.children.length);
+      }
+
+      return map;
+    }, new Map()),
+    [visibleNodes]
+  );
+  const selectedNode: TreeNode | null = useMemo((): TreeNode | null => findNodeByPath(tree, selectedPath), [tree, selectedPath]);
 
   // Clear the keyword if no input for 500 milliseconds.
   useDebounce(() => {
@@ -93,22 +109,6 @@ export function FileExplorer() {
       cancelled = true;
     };
   }, []);
-
-  const visibleNodes = tree ? flattenTree(tree, expanded) : [];
-
-  // The `key` is the path of a folder. Files are eliminated.
-  // The `value` is the number of children under the folder.
-  const folderStatsMap: Map<string, number> = visibleNodes.reduce((map: Map<string, number>, visibleNode: VisibleNode): Map<string, number> => {
-    const treeNode: TreeNode = visibleNode.node;
-
-    if (treeNode.type === 'folder') {
-      map.set(treeNode.path, treeNode.children.length);
-    }
-
-    return map;
-  }, new Map());
-
-  const selectedNode = findNodeByPath(tree, selectedPath);
 
   const onNodeClick = (item: VisibleNode) => {
     const target: TreeNode = item.node;
@@ -225,7 +225,7 @@ export function FileExplorer() {
     switch (key) {
       case ArrowKeys.Left:
       case ArrowKeys.Right:
-        if (selectedNode.type === 'folder') {
+        if (selectedNode?.type === 'folder') {
           setExpanded((prev: Set<string>): Set<string> => {
             const newExpanded: Set<string> = new Set(prev);
 
@@ -249,9 +249,9 @@ export function FileExplorer() {
     }
   }
 
-  function findNextPath(isKeyUp: boolean): string {
+  function findNextPath(isKeyUp: boolean): string | null {
     if (selectedPath === null) {
-      return tree.path;
+      return tree?.path ?? null;
     }
 
     const currentNodeIndex: number = visibleNodes.findIndex((visibleNode: VisibleNode) => visibleNode.node.path === selectedPath);
