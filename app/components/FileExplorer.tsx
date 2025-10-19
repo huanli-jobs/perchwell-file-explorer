@@ -101,6 +101,18 @@ export function FileExplorer() {
 
   const visibleNodes = tree ? flattenTree(tree, expanded) : [];
 
+  // The `key` is the path of a folder. Files are eliminated.
+  // The `value` is the number of children under the folder.
+  const folderStatsMap: Map<string, number> = visibleNodes.reduce((map: Map<string, number>, visibleNode: VisibleNode): Map<string, number> => {
+    const treeNode: FileTreeNode = visibleNode.node;
+
+    if (treeNode.type === 'folder') {
+      map.set(treeNode.path, treeNode.children.length);
+    }
+
+    return map;
+  }, new Map());
+
   const selectedNode = findNodeByPath(tree, selectedPath);
 
   const onNodeClick = (item: VisibleNode) => {
@@ -179,7 +191,9 @@ export function FileExplorer() {
       <aside className="file-explorer__details" aria-label="Selected item details">
         { selectedNode ? (
           <div>
-            <h2 className="file-explorer__details-title">{ selectedNode.name }</h2>
+            <h2 className="file-explorer__details-title">{ selectedNode.name }{ folderStatsMap.has(selectedNode.path) ?
+              ` (${ folderStatsMap.get(selectedNode.path) })` :
+              '' }</h2>
             <dl className="file-explorer__details-grid">
               <dt>Path</dt>
               <dd>{ selectedNode.path }</dd>
