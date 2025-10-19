@@ -70,3 +70,18 @@ Please send us either:
 - A zip file containing the project.
 
 Include any setup instructions that differ from the above, plus a short note about decisions, trade-offs, and future work.
+
+## Notes from the candidate (Huan Li)
+
+- What could be done with large amount of data?
+  - Avoid returning all the nodes at one time from the back-end. The API can return only the child nodes of a given parent node at one time. Don't call the API again if the child nodes of a parent node are already fetched.
+  - Only render the nodes within the viewport. Upon scrolling, the visible nodes will change but the number of rendered nodes will be almost the same on the page.
+- Why the refresh tree hook call was removed?
+  - This hook call send a request to the API every time the `selectedPath` changes. `selectedPath` is a value that changes very often in this file explorer. Hence, this will cause performance issues as the number of nodes grows.
+  - Besides, it doesn't look necessary, at least in my version of the file explorer.
+- Possible improvement
+  - The `scrollIntoView` effect is not perfect when navigating with arrow keys. This might be improved by checking whether the selected node is at either the upper or the lower boundary of the visible portion of the left panel.
+  - Currently, the `keydown` event is listened on by the file explorer `div` element. It should make it more user friendly if it's listened on by the `document` element. I tried to change it but hit some issues with the arrow keys and didn't have time to fix it.
+- Regarding the back-end task.
+  - I didn't have time to implement this. But I remember there is a `fs.watch()` function that can monitor the changes to the local files.
+  - Besides, to implement true real-time updates initiated from the back-end, WebSocket (wss://) should be chosen over HTTPS.
