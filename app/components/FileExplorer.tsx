@@ -4,6 +4,13 @@ import { KeyboardEvent, MutableRefObject, useEffect, useRef, useState } from 're
 import { useDebounce } from '../hooks/useDebounce';
 import { FolderNode, TreeNode } from '../../types/fileTree';
 
+enum ArrowKeys {
+  Left = 'ArrowLeft',
+  Right = 'ArrowRight',
+  Up = 'ArrowUp',
+  Down = 'ArrowDown',
+}
+
 type VisibleNode = {
   node: TreeNode;
   depth: number;
@@ -33,7 +40,7 @@ export function FileExplorer() {
       return;
     }
 
-    setSelectedPath(findNodePathByName(keyword));
+    setSelectedPath(findNodePathByNameWithKeyword());
   }, [keyword]);
 
   useEffect(() => {
@@ -104,7 +111,7 @@ export function FileExplorer() {
   const selectedNode = findNodeByPath(tree, selectedPath);
 
   const onNodeClick = (item: VisibleNode) => {
-    const target = item.node;
+    const target: TreeNode = item.node;
 
     if (target.type === 'folder') {
       setExpanded((prev: Set<string>): Set<string> => {
@@ -202,22 +209,63 @@ export function FileExplorer() {
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     const key: string = event.key;
-    const regex: RegExp = /^[0-9A-Za-z_.-]$/;
+    const charRegex: RegExp = /^[0-9A-Za-z_.-]$/;
+    const arrowKeysRegex: RegExp = new RegExp(`^${Object.values(ArrowKeys).join('|')}$`);
 
-    if (regex.test(key)) {
+    if (charRegex.test(key)) {
       setKeyword((prev: string): string => prev + key);
+    }
+
+    if (arrowKeysRegex.test(key)) {
+      handleArrowKeys(key);
     }
   }
 
-  function handleArrowKeys(key: string): void {}
+  function handleArrowKeys(key: string): void {
+    switch (key) {
+      case ArrowKeys.Left:
+      case ArrowKeys.Right:
+        if (selectedNode.type === 'folder') {
+          setExpanded((prev: Set<string>): Set<string> => {
+            const newExpanded: Set<string> = new Set(prev);
 
-  function findNodePathByName(nameKeyword: string): string | null {
-    if (nameKeyword === '') {
+            if (key === ArrowKeys.Left) {
+              newExpanded.delete(selectedNode.path);
+            } else {
+              newExpanded.add(selectedNode.path);
+            }
+
+            return newExpanded;
+          });
+        }
+
+        break;
+      case ArrowKeys.Up:
+      case ArrowKeys.Down:
+        setSelectedPath(findNextPath(key === ArrowKeys.Up));
+        break;
+      default:
+        break;
+    }
+  }
+
+  function findNextPath(isKeyUp: boolean): string {
+    if (selectedPath === null) {
+      return tree.path;
+    }
+
+    const currentNodeIndex: number = visibleNodes.findIndex((visibleNode: VisibleNode) => visibleNode.node.path === selectedPath);
+
+    return visibleNodes[isKeyUp ? Math.max(0, currentNodeIndex - 1) : Math.min(visibleNodes.length - 1, currentNodeIndex + 1)].node.path;
+  }
+
+  function findNodePathByNameWithKeyword(): string | null {
+    if (keyword === '') {
       return null;
     }
 
     const foundNode: VisibleNode | undefined = visibleNodes.find((visibleNode: VisibleNode) => visibleNode.node.name.toLowerCase()
-      .startsWith(nameKeyword.toLowerCase()));
+      .startsWith(keyword.toLowerCase()));
 
     return foundNode?.node.path ?? null;
   }
