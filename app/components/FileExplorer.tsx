@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { KeyboardEvent, MutableRefObject, useEffect, useRef, useState } from 'react';
+import { useDebounce } from '../hooks/useDebounce';
 
 type FileTreeNode = {
   type: 'file' | 'folder';
@@ -28,6 +29,42 @@ export function FileExplorer() {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['root']));
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState<string>('');
+  // Remember if the tree was just clicked.
+  // This is to tell apart between click and type-ahead when the `selectPath` changes.
+  const [justClicked, setJustClicked] = useState<boolean>(false);
+  const selectedNodeRef: MutableRefObject<HTMLButtonElement> = useRef<HTMLButtonElement>(null);
+
+  // Clear the keyword if no input for 500 milliseconds.
+  useDebounce(() => {
+    setKeyword('');
+  });
+
+  useEffect(() => {
+    if (keyword === '') {
+      return;
+    }
+
+    setSelectedPath(findNodePathByName(keyword));
+  }, [keyword]);
+
+  useEffect(() => {
+    if (justClicked) {
+      // The tree was just clicked so reset it.
+      setJustClicked(false);
+    } else {
+      selectedNodeRef.current?.focus();
+      selectedNodeRef.current?.scrollIntoView();
+    }
+  }, [selectedPath]);
+
+  useEffect(() => {
+    if (tree) {
+      // Select the root node when the tree is loaded.
+      // This is to put focus on the tree so type-ahead can work right away after the tree is loaded.
+      setSelectedPath(tree.path);
+    }
+  }, [tree]);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +74,7 @@ export function FileExplorer() {
       try {
         const response = await fetch('/api/file-tree');
         if (!response.ok) {
-          throw new Error(`Request failed with status ${response.status}`);
+          throw new Error(`Request failed with status ${ response.status }`);
         }
         const payload: FileTreeNode = await response.json();
         if (!cancelled) {
@@ -64,37 +101,6 @@ export function FileExplorer() {
 
   const visibleNodes = tree ? flattenTree(tree, expanded) : [];
 
-  useEffect(() => {
-    if (!selectedPath) {
-      return;
-    }
-
-    let cancelled = false;
-
-    async function refreshTree() {
-      try {
-        const response = await fetch(`/api/file-tree?selected=${encodeURIComponent(selectedPath)}`);
-        if (!response.ok) {
-          throw new Error(`Request failed with status ${response.status}`);
-        }
-        const payload: FileTreeNode = await response.json();
-        if (!cancelled) {
-          setTree(payload);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          console.warn('Refresh attempt failed', err);
-        }
-      }
-    }
-
-    refreshTree();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedPath]);
-
   const selectedNode = findNodeByPath(tree, selectedPath);
 
   const onNodeClick = (item: VisibleNode) => {
@@ -115,28 +121,30 @@ export function FileExplorer() {
     }
 
     setSelectedPath(target.path);
+    // Set `justClicked` to true to prevent unwanted scrolls in the tree
+    setJustClicked(true);
   };
 
   return (
-    <div className="file-explorer">
+    <div className="file-explorer" onKeyDown={ handleKeyDown }>
       <div className="file-explorer__tree">
         <header className="file-explorer__toolbar">
           <p className="file-explorer__hint">Enhance this view with keyboard type-ahead support.</p>
         </header>
 
         <div className="file-explorer__body" role="tree" aria-label="Project files">
-          {loading && <p className="file-explorer__status">Loading file tree…</p>}
-          {error && !loading && (
+          { loading && <p className="file-explorer__status">Loading file tree…</p> }
+          { error && !loading && (
             <p className="file-explorer__status file-explorer__status--error">
-              Failed to load files: {error}
+              Failed to load files: { error }
             </p>
-          )}
+          ) }
 
-          {!loading && !error && visibleNodes.length === 0 && (
+          { !loading && !error && visibleNodes.length === 0 && (
             <p className="file-explorer__status">No files to display.</p>
-          )}
+          ) }
 
-          {!loading &&
+          { !loading &&
             !error &&
             visibleNodes.map((item) => {
               const { node, depth } = item;
@@ -146,34 +154,35 @@ export function FileExplorer() {
 
               return (
                 <button
-                  key={node.path}
+                  key={ node.path }
                   type="button"
                   role="treeitem"
-                  aria-expanded={isFolder ? isExpanded : undefined}
-                  className={[
+                  aria-expanded={ isFolder ? isExpanded : undefined }
+                  ref={ isSelected ? selectedNodeRef : null }
+                  className={ [
                     'file-explorer__node',
                     isFolder ? 'file-explorer__node--folder' : 'file-explorer__node--file',
-                    isSelected ? 'file-explorer__node--selected' : '',
+                    isSelected ? 'file-explorer__node--selected' : ''
                   ]
                     .filter(Boolean)
-                    .join(' ')}
-                  style={{ paddingLeft: INDENT + depth * INDENT }}
-                  onClick={() => onNodeClick(item)}
+                    .join(' ') }
+                  style={ { paddingLeft: INDENT + depth * INDENT } }
+                  onClick={ () => onNodeClick(item) }
                 >
-                  {isFolder ? (isExpanded ? '📂' : '📁') : '📄'} {node.name}
+                  { isFolder ? (isExpanded ? '📂' : '📁') : '📄' } { node.name }
                 </button>
               );
-            })}
+            }) }
         </div>
       </div>
 
       <aside className="file-explorer__details" aria-label="Selected item details">
-        {selectedNode ? (
+        { selectedNode ? (
           <div>
-            <h2 className="file-explorer__details-title">{selectedNode.name}</h2>
+            <h2 className="file-explorer__details-title">{ selectedNode.name }</h2>
             <dl className="file-explorer__details-grid">
               <dt>Path</dt>
-              <dd>{selectedNode.path}</dd>
+              <dd>{ selectedNode.path }</dd>
             </dl>
             <p className="file-explorer__next-step">
               Flesh this panel out with richer insights derived from the data source.
@@ -184,10 +193,30 @@ export function FileExplorer() {
             <h2>Select an item</h2>
             <p>Choose a file or folder from the tree to inspect its details.</p>
           </div>
-        )}
+        ) }
       </aside>
     </div>
   );
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    const key: string = event.key;
+    const regex: RegExp = /^[0-9A-Za-z_.-]$/;
+
+    if (regex.test(key)) {
+      setKeyword((prev: string): string => prev + key);
+    }
+  }
+
+  function findNodePathByName(nameKeyword: string): string | null {
+    if (nameKeyword === '') {
+      return null;
+    }
+
+    const foundNode: VisibleNode | undefined = visibleNodes.find((visibleNode: VisibleNode) => visibleNode.node.name.toLowerCase()
+      .startsWith(nameKeyword.toLowerCase()));
+
+    return foundNode?.node.path ?? null;
+  }
 }
 
 function flattenTree(root: FileTreeNode, expanded: Set<string>): VisibleNode[] {
