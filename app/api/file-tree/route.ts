@@ -14,7 +14,7 @@ const TREE_ROOT_DIRECTORY = path.join(process.cwd(), 'tmp', 'runtime-file-tree')
 export async function GET() {
   try {
     await ensureTreeOnDisk();
-    const tree = await readTree();
+    const tree: FolderNode = await readTree();
     return NextResponse.json(tree);
   } catch (error) {
     console.error('Failed to build file tree', error);

@@ -2,29 +2,17 @@
 
 import { KeyboardEvent, MutableRefObject, useEffect, useRef, useState } from 'react';
 import { useDebounce } from '../hooks/useDebounce';
-
-type FileTreeNode = {
-  type: 'file' | 'folder';
-  name: string;
-  path: string;
-  children?: FileTreeNode[];
-  extension?: string;
-  sizeInBytes?: number;
-  modifiedAt?: string;
-};
-
-// NOTE: This type is intentionally loose. Refine it during the exercise to avoid
-// optional property checks sprinkled throughout the tree-handling logic.
+import { FolderNode, TreeNode } from '../../types/fileTree';
 
 type VisibleNode = {
-  node: FileTreeNode;
+  node: TreeNode;
   depth: number;
 };
 
 const INDENT = 20;
 
 export function FileExplorer() {
-  const [tree, setTree] = useState<FileTreeNode | null>(null);
+  const [tree, setTree] = useState<FolderNode | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['root']));
@@ -33,7 +21,7 @@ export function FileExplorer() {
   // Remember if the tree was just clicked.
   // This is to tell apart between click and type-ahead when the `selectPath` changes.
   const [justClicked, setJustClicked] = useState<boolean>(false);
-  const selectedNodeRef: MutableRefObject<HTMLButtonElement> = useRef<HTMLButtonElement>(null);
+  const selectedNodeRef: MutableRefObject<HTMLButtonElement | null> = useRef<HTMLButtonElement | null>(null);
 
   // Clear the keyword if no input for 500 milliseconds.
   useDebounce(() => {
@@ -76,7 +64,7 @@ export function FileExplorer() {
         if (!response.ok) {
           throw new Error(`Request failed with status ${ response.status }`);
         }
-        const payload: FileTreeNode = await response.json();
+        const payload: FolderNode = await response.json();
         if (!cancelled) {
           setTree(payload);
           setError(null);
@@ -104,7 +92,7 @@ export function FileExplorer() {
   // The `key` is the path of a folder. Files are eliminated.
   // The `value` is the number of children under the folder.
   const folderStatsMap: Map<string, number> = visibleNodes.reduce((map: Map<string, number>, visibleNode: VisibleNode): Map<string, number> => {
-    const treeNode: FileTreeNode = visibleNode.node;
+    const treeNode: TreeNode = visibleNode.node;
 
     if (treeNode.type === 'folder') {
       map.set(treeNode.path, treeNode.children.length);
@@ -141,7 +129,7 @@ export function FileExplorer() {
     <div className="file-explorer" onKeyDown={ handleKeyDown }>
       <div className="file-explorer__tree">
         <header className="file-explorer__toolbar">
-          <p className="file-explorer__hint">Enhance this view with keyboard type-ahead support.</p>
+          <p className="file-explorer__hint">Type to find the file or folder.</p>
         </header>
 
         <div className="file-explorer__body" role="tree" aria-label="Project files">
@@ -221,6 +209,8 @@ export function FileExplorer() {
     }
   }
 
+  function handleArrowKeys(key: string): void {}
+
   function findNodePathByName(nameKeyword: string): string | null {
     if (nameKeyword === '') {
       return null;
@@ -233,10 +223,10 @@ export function FileExplorer() {
   }
 }
 
-function flattenTree(root: FileTreeNode, expanded: Set<string>): VisibleNode[] {
+function flattenTree(root: FolderNode, expanded: Set<string>): VisibleNode[] {
   const result: VisibleNode[] = [];
 
-  const visit = (node: FileTreeNode, depth: number) => {
+  const visit = (node: TreeNode, depth: number) => {
     result.push({ node, depth });
 
     if (node.type === 'folder' && expanded.has(node.path)) {
@@ -250,7 +240,7 @@ function flattenTree(root: FileTreeNode, expanded: Set<string>): VisibleNode[] {
   return result;
 }
 
-function findNodeByPath(root: FileTreeNode | null, path: string | null): FileTreeNode | null {
+function findNodeByPath(root: FolderNode | null, path: string | null): TreeNode | null {
   if (!root || !path) {
     return null;
   }
@@ -259,7 +249,7 @@ function findNodeByPath(root: FileTreeNode | null, path: string | null): FileTre
     return root;
   }
 
-  const stack: FileTreeNode[] = Array.isArray(root.children) ? [...root.children] : [];
+  const stack: TreeNode[] = Array.isArray(root.children) ? [...root.children] : [];
 
   while (stack.length > 0) {
     const current = stack.pop();
