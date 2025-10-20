@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyboardEvent, MutableRefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDebounce } from '../hooks/useDebounce';
 import { FolderNode, TreeNode } from '../../types/fileTree';
 
@@ -41,10 +41,23 @@ export function FileExplorer() {
       }
 
       return map;
-    }, new Map()),
+    }, new Map<string, number>()),
     [visibleNodes]
   );
   const selectedNode: TreeNode | null = useMemo((): TreeNode | null => findNodeByPath(tree, selectedPath), [tree, selectedPath]);
+  const handleKeyDown: (event: KeyboardEvent) => void = useCallback((event: KeyboardEvent): void => {
+    const key: string = event.key;
+    const charRegex: RegExp = /^[0-9A-Za-z_.-]$/;
+    const arrowKeysRegex: RegExp = new RegExp(`^${Object.values(ArrowKeys).join('|')}$`);
+
+    if (charRegex.test(key)) {
+      setKeyword((prev: string): string => prev + key);
+    }
+
+    if (arrowKeysRegex.test(key)) {
+      handleArrowKeys(key);
+    }
+  }, [tree, selectedPath, expanded, keyword]);
 
   // Clear the keyword if no input for 500 milliseconds.
   useDebounce(() => {
@@ -71,11 +84,13 @@ export function FileExplorer() {
 
   useEffect(() => {
     if (tree) {
-      // Select the root node when the tree is loaded.
-      // This is to put focus on the tree so type-ahead can work right away after the tree is loaded.
-      setSelectedPath(tree.path);
+      document.addEventListener('keydown', handleKeyDown);
+
+      return () => {
+        document.removeEventListener('keydown', handleKeyDown);
+      }
     }
-  }, [tree]);
+  }, [tree, handleKeyDown]);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,7 +148,7 @@ export function FileExplorer() {
   };
 
   return (
-    <div className="file-explorer" onKeyDown={ handleKeyDown }>
+    <div className="file-explorer">
       <div className="file-explorer__tree">
         <header className="file-explorer__toolbar">
           <p className="file-explorer__hint">Type to find the file or folder.</p>
@@ -206,20 +221,6 @@ export function FileExplorer() {
       </aside>
     </div>
   );
-
-  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
-    const key: string = event.key;
-    const charRegex: RegExp = /^[0-9A-Za-z_.-]$/;
-    const arrowKeysRegex: RegExp = new RegExp(`^${Object.values(ArrowKeys).join('|')}$`);
-
-    if (charRegex.test(key)) {
-      setKeyword((prev: string): string => prev + key);
-    }
-
-    if (arrowKeysRegex.test(key)) {
-      handleArrowKeys(key);
-    }
-  }
 
   function handleArrowKeys(key: string): void {
     switch (key) {
